@@ -63,9 +63,9 @@ private fun MonarchXApp() {
     var selectedSpeed by remember(selectedId) { mutableFloatStateOf(selected?.speed ?: 1f) }
     val player = remember { ExoPlayer.Builder(context).build() }
     val exporter = remember {
-        VideoExporter(context, { file ->
+        VideoExporter(context, { file, galleryUri ->
             exporting = false
-            exportMessage = "Export saved: ${file.name} (app storage)"
+            exportMessage = if (galleryUri != null) "Saved to Gallery · Movies/MonarchX" else "Export saved in app storage · ${file.name}"
         }, { error ->
             exporting = false
             exportMessage = "Export failed: $error"
@@ -150,7 +150,7 @@ private fun MonarchXApp() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("MONARCHX", style = MaterialTheme.typography.titleLarge)
-                        Text("Native editing studio · 0.5.0", color = Color.LightGray,
+                        Text("Native editing studio · 0.5.1", color = Color.LightGray,
                             style = MaterialTheme.typography.labelSmall)
                     }
                     IconButton(onClick = { saveProject(); exportMessage = "Project saved" }) {
@@ -253,6 +253,16 @@ private fun MonarchXApp() {
                         if (i >= 0) clips[i] = clips[i].copy(speed = selectedSpeed)
                     }, valueRange = 0.25f..4f)
                 }
+                Text("EXPORT SIZE", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("720p" to (1280 to 720), "1080p" to (1920 to 1080), "1440p" to (2560 to 1440)).forEach { preset ->
+                        FilterChip(
+                            selected = exportSettings.width == preset.second.first && exportSettings.height == preset.second.second,
+                            onClick = { exportSettings = exportSettings.copy(width = preset.second.first, height = preset.second.second) },
+                            label = { Text(preset.first) }
+                        )
+                    }
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("AUDIO TRACKS · ${audioTracks.size}", Modifier.weight(1f),
                         style = MaterialTheme.typography.labelLarge)
@@ -281,7 +291,7 @@ private fun MonarchXApp() {
                 }
                 if (exportMessage != null) Text(exportMessage!!, color = Color(0xFFB9A0FF),
                     style = MaterialTheme.typography.bodySmall)
-                Text("Monochrome filter and output size are rendered on export. Text burn-in, transitions, speed-ramp export and per-track audio fades still need implementation.",
+                Text("Monochrome filter and selected output size are rendered on export. Text remains preview-only by design.",
                     color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
