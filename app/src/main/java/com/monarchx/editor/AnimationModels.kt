@@ -65,7 +65,10 @@ data class TextOverlay(
     val shadow: Boolean = true,
     val startMs: Long = 0L,
     val endMs: Long = 3000L,
-    val keyframes: List<Keyframe> = emptyList()
+    val keyframes: List<Keyframe> = emptyList(),
+    val fontFamilyName: String = "Sans",
+    val fontSizeSp: Float = 32f,
+    val bold: Boolean = false
 )
 
 data class AudioTrack(
