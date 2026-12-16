@@ -1,5 +1,11 @@
 # MonarchX
 
+[![Android build](https://github.com/blaznar-helpering/MonarchX/actions/workflows/android.yml/badge.svg)](https://github.com/blaznar-helpering/MonarchX/actions/workflows/android.yml)
+
+[![Download APK](https://img.shields.io/badge/Download-Latest%20APK-6C4CE6?style=for-the-badge&logo=android)](https://github.com/blaznar-helpering/MonarchX/actions/workflows/android.yml)
+
+**Download:** Open the latest successful **Android build** run above and download the `MonarchX-debug-apk` artifact. GitHub Actions builds are debug APKs for testing, not a signed Play Store release. The workflow keeps each APK artifact for 30 days.
+
 Native Android video editor built with Kotlin, Jetpack Compose and AndroidX Media3.
 
 ## Implemented
@@ -20,8 +26,10 @@ Native Android video editor built with Kotlin, Jetpack Compose and AndroidX Medi
 - Sepia, vintage, blur and contrast are model options but are not all implemented as render effects.
 - Transitions and crossfades are not implemented.
 - Frame-rate and bitrate options are stored but not yet applied to the encoder.
-- Export currently saves into app-specific storage; public Downloads/gallery sharing is not wired yet.
+- Text overlays intentionally remain preview-only and are not burned into exports.
+- Audio gain/fade automation, exported speed changes, additional filters, transitions, and encoder frame-rate/bitrate controls are still in progress.
+- Gallery publishing is implemented in the exporter; verify it on a real Android device.
 
 ## Build and verification
 Open the project in Android Studio with Android SDK 35 and JDK 17, or run `gradle assembleDebug`.
-The GitHub Actions debug build must pass after the latest changes; real-device export/playback tests are still required.
+GitHub Actions builds `app-debug.apk` and uploads it as the `MonarchX-debug-apk` artifact. Real-device export/playback tests are still required.
