@@ -2,27 +2,26 @@
 
 Native Android video editor built with Kotlin, Jetpack Compose and AndroidX Media3.
 
-## Working editor features
-- Import multiple video clips and audio files using Android's document picker.
-- Preview video, scrub the playhead, select clips, split, trim and remove.
-- Per-clip playback-speed control (0.25x–4x) in the preview.
-- Multi-clip MP4 export with imported audio tracks composed alongside the video.
-- Add timed text overlays and preview them over the selected clip.
-- Save and restore clips, audio tracks and text overlays locally.
+## Implemented
+- Import multiple video clips and audio files through Android's document picker.
+- Video preview, scrubbing, clip selection, split, trim and remove.
+- Per-clip playback speed control in preview.
+- Multi-clip MP4 export.
+- Imported audio sequences mixed with the video composition, including timeline start offsets.
+- Per-clip monochrome filter in preview and export.
+- Export canvas size selection infrastructure (current default 1920×1080).
+- Timed text overlays preview in the editor.
+- Save and restore clips, audio tracks, text overlays, clip effects and export profile metadata.
 
-## Project foundations
-- Keyframe interpolation and Bezier easing models.
-- Project document schema for effects, transitions and export profiles.
-- Timeline and animation unit tests.
-- GitHub Actions debug APK build.
+## Still in progress
+- Text overlays are not yet burned into the exported video.
+- Audio gain, fade automation and preview mixing controls are not yet complete.
+- Per-clip speed is previewed but not yet applied to export.
+- Sepia, vintage, blur and contrast are model options but are not all implemented as render effects.
+- Transitions and crossfades are not implemented.
+- Frame-rate and bitrate options are stored but not yet applied to the encoder.
+- Export currently saves into app-specific storage; public Downloads/gallery sharing is not wired yet.
 
-## Current limitations
-- Speed changes are applied to preview and stored per clip; speed-ramped export is not yet wired.
-- Audio tracks are mixed from the beginning of the video. Per-track placement, volume automation and fades are not yet implemented.
-- Text overlays preview in the editor but are not yet burned into exported video.
-- Visual filters, transitions, animated keyframes, advanced export resolution/bitrate controls, and public Downloads/gallery export remain unfinished.
-- Crossfade transitions are not supported by the current Media3 Composition API.
-- The app has passed a CI debug build, but still needs real-device playback/export testing before release.
-
-## Build
-Open in Android Studio with Android SDK 35 and JDK 17, or run `gradle assembleDebug`.
+## Build and verification
+Open the project in Android Studio with Android SDK 35 and JDK 17, or run `gradle assembleDebug`.
+The GitHub Actions debug build must pass after the latest changes; real-device export/playback tests are still required.
