@@ -101,6 +101,14 @@ private fun MonarchXApp() {
         }
         saveProject()
     }
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri ->
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val name = uri.lastPathSegment?.substringAfterLast('/')?.take(28) ?: "Image or GIF"
+            imageOverlays.add(ImageOverlay(uri = uri.toString(), name = name, startMs = playhead, endMs = playhead + 3000L))
+        }
+        saveProject()
+    }
     val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -141,7 +149,7 @@ private fun MonarchXApp() {
             delay(150)
         }
     }
-    LaunchedEffect(clips.toList(), audioTracks.toList(), textOverlays.toList(), clipEffects.toList(), exportSettings) { saveProject() }
+    LaunchedEffect(clips.toList(), audioTracks.toList(), textOverlays.toList(), imageOverlays.toList(), clipEffects.toList(), exportSettings) { saveProject() }
     LaunchedEffect(selectedId, clipEffects.toList()) {
         val active = clipEffects.firstOrNull { it.clipId == selectedId }?.effect ?: VideoEffect.NONE
         player.setVideoEffects(if (active == VideoEffect.MONOCHROME) listOf(RgbFilter.createGrayscaleFilter()) else emptyList())
@@ -172,6 +180,22 @@ private fun MonarchXApp() {
                         AndroidView(factory = { PlayerView(it).apply { setPlayer(player); useController = false } },
                             update = { it.player = player }, modifier = Modifier.fillMaxSize())
                         val density = androidx.compose.ui.platform.LocalDensity.current.density
+                        imageOverlays.filter { playhead in it.startMs..it.endMs }.forEach { overlay ->
+                            key(overlay.id) {
+                                AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true } },
+                                    update = { view -> Glide.with(view).load(Uri.parse(overlay.uri)).into(view) },
+                                    modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.55f).heightIn(max = 220.dp)
+                                        .offset(x = (overlay.x * maxWidth.value).dp, y = (overlay.y * maxHeight.value).dp)
+                                        .pointerInput(overlay.id) {
+                                            detectDragGestures { change, dragAmount ->
+                                                change.consume()
+                                                val i = imageOverlays.indexOfFirst { it.id == overlay.id }
+                                                if (i >= 0) imageOverlays[i] = overlay.copy(x = overlay.x + dragAmount.x / size.width.coerceAtLeast(1), y = overlay.y + dragAmount.y / size.height.coerceAtLeast(1))
+                                            }
+                                        }
+                                )
+                            }
+                        }
                         textOverlays.filter { playhead in it.startMs..it.endMs }.forEach { overlay ->
                             val pose = KeyframeEngine.evaluate(overlay.keyframes, playhead)
                             val x = pose?.x ?: 0f
@@ -299,9 +323,19 @@ private fun MonarchXApp() {
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("AUDIO TRACKS · ${audioTracks.size}", Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelLarge)
-                    TextButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) { Text("＋ Add audio") }
+                    Text("IMAGE / GIF OVERLAYS · ${imageOverlays.size}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    TextButton(onClick = { imagePicker.launch(arrayOf("image/*")) }) { Text("＋ Add image / GIF") }
+                }
+                imageOverlays.forEach { overlay ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(overlay.name, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                        Text("${TimelineEditor.formatTime(overlay.startMs)}–${TimelineEditor.formatTime(overlay.endMs)}", style = MaterialTheme.typography.labelSmall)
+                        TextButton(onClick = { imageOverlays.remove(overlay) }) { Text("Remove") }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("AUDIO & SOUND EFFECTS · ${audioTracks.size}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                    TextButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) { Text("＋ Add sound / music") }
                 }
                 if (audioTracks.isNotEmpty()) {
                     audioTracks.forEach { track ->
