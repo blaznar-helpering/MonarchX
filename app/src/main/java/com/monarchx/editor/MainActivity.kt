@@ -30,6 +30,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
@@ -65,9 +68,8 @@ private fun MonarchXApp() {
     var playerDuration by remember { mutableLongStateOf(0L) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
-    var showTextDialog by remember { mutableStateOf(false) }
-    var overlayDraft by remember { mutableStateOf("") }
     var selectedOverlayId by remember { mutableStateOf(textOverlays.lastOrNull()?.id) }
+    var selectedImageOverlayId by remember { mutableStateOf(imageOverlays.lastOrNull()?.id) }
     var selectedSpeed by remember(selectedId) { mutableFloatStateOf(selected?.speed ?: 1f) }
     val player = remember { ExoPlayer.Builder(context).build() }
     val exporter = remember {
@@ -185,26 +187,50 @@ private fun MonarchXApp() {
                         val density = androidx.compose.ui.platform.LocalDensity.current.density
                         imageOverlays.filter { playhead in it.startMs..it.endMs }.forEach { overlay ->
                             key(overlay.id) {
-                                AndroidView(factory = { ctx -> ImageView(ctx).apply { scaleType = ImageView.ScaleType.FIT_CENTER; adjustViewBounds = true } },
-                                    update = { view -> Glide.with(view).load(Uri.parse(overlay.uri)).into(view) },
-                                    modifier = Modifier.align(Alignment.Center).fillMaxWidth(0.55f).heightIn(max = 220.dp)
+                                Box(
+                                    Modifier.align(Alignment.Center)
+                                        .fillMaxWidth(overlay.scale.coerceIn(0.15f, 0.95f))
+                                        .heightIn(max = 240.dp)
                                         .offset(x = (overlay.x * maxWidth.value).dp, y = (overlay.y * maxHeight.value).dp)
+                                        .then(if (selectedImageOverlayId == overlay.id) Modifier.background(Color(0x223B2C68), RoundedCornerShape(6.dp)) else Modifier)
                                         .pointerInput(overlay.id) {
                                             detectDragGestures { change, dragAmount ->
                                                 change.consume()
                                                 val i = imageOverlays.indexOfFirst { it.id == overlay.id }
-                                                if (i >= 0) imageOverlays[i] = overlay.copy(x = overlay.x + dragAmount.x / size.width.coerceAtLeast(1), y = overlay.y + dragAmount.y / size.height.coerceAtLeast(1))
+                                                if (i >= 0) {
+                                                    imageOverlays[i] = overlay.copy(
+                                                        x = (overlay.x + dragAmount.x / size.width.coerceAtLeast(1)).coerceIn(-0.8f, 0.8f),
+                                                        y = (overlay.y + dragAmount.y / size.height.coerceAtLeast(1)).coerceIn(-0.8f, 0.8f))
+                                                    selectedImageOverlayId = overlay.id
+                                                }
                                             }
                                         }
-                                )
+                                ) {
+                                    AndroidView(factory = { ctx -> ImageView(ctx).apply {
+                                        scaleType = ImageView.ScaleType.FIT_CENTER
+                                        adjustViewBounds = true
+                                    } }, update = { view ->
+                                        Glide.with(view).load(Uri.parse(overlay.uri)).into(view)
+                                    }, modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp))
+                                }
                             }
                         }
                         textOverlays.filter { playhead in it.startMs..it.endMs }.forEach { overlay ->
                             val pose = KeyframeEngine.evaluate(overlay.keyframes, playhead)
                             val x = pose?.x ?: 0f
                             val y = pose?.y ?: 0f
+                            val family = when (overlay.fontFamilyName) {
+                                "Serif" -> FontFamily.Serif
+                                "Mono" -> FontFamily.Monospace
+                                "Cursive" -> FontFamily.Cursive
+                                else -> FontFamily.SansSerif
+                            }
                             Text(overlay.text, color = Color(overlay.colorArgb.toULong()),
-                                style = MaterialTheme.typography.headlineMedium,
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontFamily = family,
+                                    fontSize = (overlay.fontSizeSp * (pose?.scale ?: 1f)).coerceIn(8f, 120f).sp,
+                                    fontWeight = if (overlay.bold) FontWeight.Bold else FontWeight.Normal
+                                ),
                                 modifier = Modifier.align(Alignment.Center)
                                     .offset(x = (x * maxWidth.value).dp, y = (y * maxHeight.value).dp)
                                     .background(if (overlay.id == selectedOverlayId) Color(0x553B2C68) else Color.Transparent,
@@ -331,8 +357,19 @@ private fun MonarchXApp() {
                 }
                 imageOverlays.forEach { overlay ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(overlay.name, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { imageOverlays.remove(overlay) }) { Text("Remove") }
+                        FilterChip(selected = overlay.id == selectedImageOverlayId,
+                            onClick = { selectedImageOverlayId = overlay.id; player.pause() },
+                            label = { Text(overlay.name, maxLines = 1) })
+                        Spacer(Modifier.weight(1f))
+                        TextButton(onClick = { imageOverlays.remove(overlay); if (selectedImageOverlayId == overlay.id) selectedImageOverlayId = null }) { Text("Remove") }
+                    }
+                    if (overlay.id == selectedImageOverlayId) {
+                        Text("Size", style = MaterialTheme.typography.labelSmall)
+                        Slider(value = overlay.scale.coerceIn(0.15f, 0.95f), onValueChange = { value ->
+                            val i = imageOverlays.indexOfFirst { it.id == overlay.id }
+                            if (i >= 0) imageOverlays[i] = overlay.copy(scale = value)
+                        }, valueRange = 0.15f..0.95f)
+                        Text("Drag this overlay directly in the video preview.", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                     }
                     Text("Duration · ${TimelineEditor.formatTime(overlay.endMs - overlay.startMs)}", style = MaterialTheme.typography.labelSmall)
                     var overlayEnd by remember(overlay.id, overlay.endMs) { mutableFloatStateOf(overlay.endMs.toFloat()) }
@@ -363,7 +400,13 @@ private fun MonarchXApp() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("TEXT OVERLAYS · ${textOverlays.size}", Modifier.weight(1f),
                         style = MaterialTheme.typography.labelLarge)
-                    FilledTonalButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { showTextDialog = true }) { Text("＋ Add text") }
+                    FilledTonalButton(modifier = Modifier.heightIn(min = 48.dp), onClick = {
+                        val created = TextOverlay(text = "Text", startMs = playhead,
+                            endMs = (playhead + 3000L).coerceAtMost(playerDuration.coerceAtLeast(playhead + 3000L)))
+                        textOverlays.add(created)
+                        selectedOverlayId = created.id
+                        player.pause()
+                    }) { Text("＋ Add text") }
                 }
                 textOverlays.forEach { overlay ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -377,8 +420,40 @@ private fun MonarchXApp() {
                     }
                 }
                 textOverlays.firstOrNull { it.id == selectedOverlayId }?.let { overlay ->
-                    Text("TEXT EDITOR · ${overlay.text}", style = MaterialTheme.typography.labelLarge,
+                    Text("EDIT TEXT ON VIDEO", style = MaterialTheme.typography.labelLarge,
                         color = Color(0xFFB9A0FF))
+                    OutlinedTextField(value = overlay.text, onValueChange = { value ->
+                        val i = textOverlays.indexOfFirst { it.id == overlay.id }
+                        if (i >= 0) textOverlays[i] = overlay.copy(text = value)
+                    }, label = { Text("Text shown on video") }, modifier = Modifier.fillMaxWidth(),
+                        minLines = 1, maxLines = 3)
+                    Text("FONT", style = MaterialTheme.typography.labelSmall)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("Sans", "Serif", "Mono", "Cursive").forEach { font ->
+                            FilterChip(selected = overlay.fontFamilyName == font, onClick = {
+                                val i = textOverlays.indexOfFirst { it.id == overlay.id }
+                                if (i >= 0) textOverlays[i] = overlay.copy(fontFamilyName = font)
+                            }, label = { Text(font) })
+                        }
+                    }
+                    Text("SIZE · ${overlay.fontSizeSp.toInt()}sp", style = MaterialTheme.typography.labelSmall)
+                    Slider(value = overlay.fontSizeSp.coerceIn(12f, 80f), onValueChange = { value ->
+                        val i = textOverlays.indexOfFirst { it.id == overlay.id }
+                        if (i >= 0) textOverlays[i] = overlay.copy(fontSizeSp = value)
+                    }, valueRange = 12f..80f)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        FilterChip(selected = overlay.bold, onClick = {
+                            val i = textOverlays.indexOfFirst { it.id == overlay.id }
+                            if (i >= 0) textOverlays[i] = overlay.copy(bold = !overlay.bold)
+                        }, label = { Text("Bold") })
+                        Spacer(Modifier.width(8.dp))
+                        listOf(0xFFFFFFFF, 0xFFFFD54F, 0xFFFF5252, 0xFF69F0AE, 0xFF40C4FF).forEach { argb ->
+                            FilterChip(selected = overlay.colorArgb == argb, onClick = {
+                                val i = textOverlays.indexOfFirst { it.id == overlay.id }
+                                if (i >= 0) textOverlays[i] = overlay.copy(colorArgb = argb)
+                            }, label = { Text("●", color = Color(argb)) })
+                        }
+                    }
                     Text("Visible from ${TimelineEditor.formatTime(overlay.startMs)} to ${TimelineEditor.formatTime(overlay.endMs)}")
                     var textStart by remember(overlay.id, overlay.startMs) { mutableFloatStateOf(overlay.startMs.toFloat()) }
                     var textEnd by remember(overlay.id, overlay.endMs) { mutableFloatStateOf(overlay.endMs.toFloat()) }
@@ -419,24 +494,5 @@ private fun MonarchXApp() {
                     color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
-    }
-    if (showTextDialog) {
-        AlertDialog(onDismissRequest = { showTextDialog = false },
-            title = { Text("Add text overlay") },
-            text = { OutlinedTextField(value = overlayDraft, onValueChange = { overlayDraft = it },
-                label = { Text("Text") }, placeholder = { Text("Type your overlay…") },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp), singleLine = false) },
-            confirmButton = {
-                FilledTonalButton(onClick = {
-                    if (overlayDraft.isNotBlank()) {
-                        val created = TextOverlay(text = overlayDraft,
-                            startMs = playhead, endMs = (playhead + 3000L).coerceAtMost(playerDuration.coerceAtLeast(playhead + 3000L)))
-                        textOverlays.add(created)
-                        selectedOverlayId = created.id
-                    }
-                    overlayDraft = ""; showTextDialog = false
-                }) { Text("Add to preview") }
-            },
-            dismissButton = { TextButton(onClick = { showTextDialog = false }) { Text("Cancel") } })
     }
 }
