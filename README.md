@@ -1,32 +1,28 @@
 # MonarchX
 
-A native Android video-editor project built with Kotlin, Jetpack Compose and AndroidX Media3.
+Native Android video editor built with Kotlin, Jetpack Compose and AndroidX Media3.
 
-## Implemented foundation
-- Android-native Compose editor workspace
-- Multi-video import through Android's document picker
-- Media3 preview playback and playhead scrubbing
-- Clip selection, split, trim and removal
-- Local project autosave for clip timelines
-- Multi-clip concatenation export using Media3 Transformer
-- Project document schema for audio tracks, text overlays, keyframes, effects, transitions and export settings
-- Keyframe interpolation engine and cubic-Bezier-style easing model
-- Unit tests for timeline splitting and keyframe interpolation
-- GitHub Actions debug-build workflow
+## Working editor features
+- Import multiple video clips and audio files using Android's document picker.
+- Preview video, scrub the playhead, select clips, split, trim and remove.
+- Per-clip playback-speed control (0.25x–4x) in the preview.
+- Multi-clip MP4 export with imported audio tracks composed alongside the video.
+- Add timed text overlays and preview them over the selected clip.
+- Save and restore clips, audio tracks and text overlays locally.
 
-## In progress / model foundations only
-The following data structures are present, but their full editing UI and rendering pipeline are not yet complete:
-- Audio tracks, volume and fade metadata
-- Text overlays, font URI, fill/outline/shadow properties
-- Per-clip effects and transition metadata
-- Export profile metadata (resolution, frame rate, bitrate)
-- Keyframe tracks for position, scale, rotation and opacity
+## Project foundations
+- Keyframe interpolation and Bezier easing models.
+- Project document schema for effects, transitions and export profiles.
+- Timeline and animation unit tests.
+- GitHub Actions debug APK build.
+
+## Current limitations
+- Speed changes are applied to preview and stored per clip; speed-ramped export is not yet wired.
+- Audio tracks are mixed from the beginning of the video. Per-track placement, volume automation and fades are not yet implemented.
+- Text overlays preview in the editor but are not yet burned into exported video.
+- Visual filters, transitions, animated keyframes, advanced export resolution/bitrate controls, and public Downloads/gallery export remain unfinished.
+- Crossfade transitions are not supported by the current Media3 Composition API.
+- The app has passed a CI debug build, but still needs real-device playback/export testing before release.
 
 ## Build
-Open in Android Studio with Android SDK 35 and JDK 17, or run:
-`gradle assembleDebug`
-
-## Important limitations
-- Multi-clip export currently concatenates trimmed video clips; it does not yet composite audio layers, animated text, transitions, or effects.
-- Export profile fields are project metadata and are not all applied to the encoder yet.
-- No APK is considered release-ready until the CI build succeeds and the app is tested on real Android devices.
+Open in Android Studio with Android SDK 35 and JDK 17, or run `gradle assembleDebug`.
