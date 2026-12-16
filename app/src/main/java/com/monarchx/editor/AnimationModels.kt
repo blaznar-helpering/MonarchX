@@ -37,7 +37,7 @@ data class BezierCurve(
 }
 
 object KeyframeEngine {
-    fun evaluate(frames: List<Keyframe>, timeMs: Long, curve: BezierCurve = BezierCurve()): Keyframe? {
+    fun evaluate(frames: List<Keyframe>, timeMs: Long, curve: BezierCurve = BezierCurve(0f, 0f, 1f, 1f)): Keyframe? {
         if (frames.isEmpty()) return null
         val sorted = frames.sortedBy { it.timeMs }
         if (timeMs <= sorted.first().timeMs) return sorted.first()
