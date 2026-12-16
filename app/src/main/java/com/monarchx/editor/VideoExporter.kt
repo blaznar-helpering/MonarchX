@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
@@ -17,22 +18,41 @@ class VideoExporter(
 ) {
     private val appContext = context.applicationContext
     private var transformer: Transformer? = null
+    private var activeOutput: File? = null
 
-    fun export(clip: EditorClip) {
-        val output = File(appContext.getExternalFilesDir(null), "MonarchX-${System.currentTimeMillis()}.mp4")
-        val mediaItem = MediaItem.Builder()
-            .setUri(Uri.parse(clip.uri))
-            .setClippingConfiguration(
-                MediaItem.ClippingConfiguration.Builder()
-                    .setStartPositionMs(clip.startMs)
-                    .setEndPositionMs(clip.endMs)
-                    .build()
-            ).build()
+    fun export(clip: EditorClip) = export(listOf(clip))
+
+    /** Concatenates clips in timeline order into one MP4 sequence. */
+    fun export(clips: List<EditorClip>) {
+        if (clips.isEmpty()) {
+            onError("Add at least one clip before exporting")
+            return
+        }
+        cancel()
+        val output = File(
+            appContext.getExternalFilesDir(null) ?: appContext.filesDir,
+            "MonarchX-${System.currentTimeMillis()}.mp4"
+        )
+        activeOutput = output
+        val editedItems = clips.map { clip ->
+            val mediaItem = MediaItem.Builder()
+                .setUri(Uri.parse(clip.uri))
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(clip.startMs)
+                        .setEndPositionMs(clip.endMs)
+                        .build()
+                ).build()
+            EditedMediaItem.Builder(mediaItem).build()
+        }
+        val sequence = EditedMediaItemSequence.Builder(editedItems).build()
+        val composition = Composition.Builder(sequence).build()
 
         transformer = Transformer.Builder(appContext)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                     transformer = null
+                    activeOutput = null
                     onFinished(output)
                 }
 
@@ -42,15 +62,18 @@ class VideoExporter(
                     exportException: ExportException
                 ) {
                     transformer = null
-                    output.delete()
+                    activeOutput?.delete()
+                    activeOutput = null
                     onError(exportException.message ?: "Video export failed")
                 }
             }).build()
+
         runCatching {
-            transformer?.start(EditedMediaItem.Builder(mediaItem).build(), output.absolutePath)
+            transformer?.start(composition, output.absolutePath)
         }.onFailure {
             transformer = null
             output.delete()
+            activeOutput = null
             onError(it.message ?: "Could not start export")
         }
     }
@@ -58,5 +81,7 @@ class VideoExporter(
     fun cancel() {
         transformer?.cancel()
         transformer = null
+        activeOutput?.delete()
+        activeOutput = null
     }
 }
