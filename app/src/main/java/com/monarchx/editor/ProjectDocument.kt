@@ -80,10 +80,10 @@ data class ProjectDocument(
                 Transition(it.optString("from"), it.optString("to"), it.optLong("durationMs", 300L))
             }
             val e = o.optJSONObject("export") ?: JSONObject()
-            ProjectDocument(clips, audio, text, effects, transitions,
+            ProjectDocument(clips, audio, text, images, effects, transitions,
                 ExportSettings(e.optInt("width", 1920), e.optInt("height", 1080),
                     e.optInt("frameRate", 60), e.optInt("videoBitrate", 12_000_000),
-                    e.optBoolean("includeAudio", true)), images)
+                    e.optBoolean("includeAudio", true)))
         }.getOrDefault(ProjectDocument())
     }
 }
