@@ -7,12 +7,13 @@ data class ProjectDocument(
     val clips: List<EditorClip> = emptyList(),
     val audioTracks: List<AudioTrack> = emptyList(),
     val textOverlays: List<TextOverlay> = emptyList(),
+    val imageOverlays: List<ImageOverlay> = emptyList(),
     val effects: List<ClipEffect> = emptyList(),
     val transitions: List<Transition> = emptyList(),
     val exportSettings: ExportSettings = ExportSettings()
 ) {
     fun toJson(): String = JSONObject().apply {
-        put("version", 3)
+        put("version", 4)
         put("clips", JSONArray().also { a -> clips.forEach { a.put(it.toJson()) } })
         put("audioTracks", JSONArray().also { a -> audioTracks.forEach { track ->
             a.put(JSONObject().apply {
@@ -29,6 +30,12 @@ data class ProjectDocument(
                 put("outlineWidth", overlay.outlineWidth); put("shadow", overlay.shadow)
                 put("startMs", overlay.startMs); put("endMs", overlay.endMs)
                 put("keyframes", JSONArray().also { k -> overlay.keyframes.forEach { k.put(it.json()) } })
+            })
+        } })
+        put("imageOverlays", JSONArray().also { a -> imageOverlays.forEach { item ->
+            a.put(JSONObject().apply {
+                put("id", item.id); put("uri", item.uri); put("name", item.name)
+                put("startMs", item.startMs); put("endMs", item.endMs); put("x", item.x); put("y", item.y)
             })
         } })
         put("effects", JSONArray().also { a -> effects.forEach { e ->
@@ -60,6 +67,11 @@ data class ProjectDocument(
                     a.optDouble("outlineWidth", 3.0).toFloat(), a.optBoolean("shadow", true),
                     a.optLong("startMs"), a.optLong("endMs", 3000L), keys)
             }
+            val images = o.optJSONArray("imageOverlays").objects().map { a ->
+                ImageOverlay(a.optString("id"), a.optString("uri"), a.optString("name"),
+                    a.optLong("startMs"), a.optLong("endMs", 3000L),
+                    a.optDouble("x").toFloat(), a.optDouble("y").toFloat())
+            }
             val effects = o.optJSONArray("effects").objects().map {
                 ClipEffect(it.optString("clipId"), runCatching { VideoEffect.valueOf(it.optString("effect")) }.getOrDefault(VideoEffect.NONE),
                     it.optDouble("intensity", 1.0).toFloat())
@@ -71,7 +83,7 @@ data class ProjectDocument(
             ProjectDocument(clips, audio, text, effects, transitions,
                 ExportSettings(e.optInt("width", 1920), e.optInt("height", 1080),
                     e.optInt("frameRate", 60), e.optInt("videoBitrate", 12_000_000),
-                    e.optBoolean("includeAudio", true)))
+                    e.optBoolean("includeAudio", true)), images)
         }.getOrDefault(ProjectDocument())
     }
 }
