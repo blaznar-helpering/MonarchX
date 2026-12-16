@@ -30,8 +30,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -44,13 +43,19 @@ class MainActivity : ComponentActivity() {
 private fun MonarchXApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val store = remember { ProjectStore(context) }
-    val clips = remember { mutableStateListOf<EditorClip>().apply { addAll(store.load()) } }
+    val initial = remember { store.loadProject() }
+    val clips = remember { mutableStateListOf<EditorClip>().apply { addAll(initial.clips) } }
+    val audioTracks = remember { mutableStateListOf<AudioTrack>().apply { addAll(initial.audioTracks) } }
+    val textOverlays = remember { mutableStateListOf<TextOverlay>().apply { addAll(initial.textOverlays) } }
     var selectedId by remember { mutableStateOf(clips.firstOrNull()?.id) }
     val selected = clips.firstOrNull { it.id == selectedId }
     var playhead by remember { mutableLongStateOf(0L) }
     var playerDuration by remember { mutableLongStateOf(0L) }
     var exportMessage by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
+    var showTextDialog by remember { mutableStateOf(false) }
+    var overlayDraft by remember { mutableStateOf("") }
+    var selectedSpeed by remember(selectedId) { mutableFloatStateOf(selected?.speed ?: 1f) }
     val player = remember { ExoPlayer.Builder(context).build() }
     val exporter = remember {
         VideoExporter(context, { file ->
@@ -62,30 +67,44 @@ private fun MonarchXApp() {
         })
     }
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+    fun saveProject() = store.saveProject(
+        ProjectDocument(clips.toList(), audioTracks.toList(), textOverlays.toList(), initial.effects,
+            initial.transitions, initial.exportSettings)
+    )
+
+    val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         uris.forEach { uri ->
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-            val metadata = MediaMetadataRetriever()
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val retriever = MediaMetadataRetriever()
             val duration = runCatching {
-                metadata.setDataSource(context, uri)
-                metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                retriever.setDataSource(context, uri)
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             }.getOrDefault(0L)
-            runCatching { metadata.release() }
+            runCatching { retriever.release() }
             if (duration > 0L) {
-                val clip = EditorClip(
-                    uri = uri.toString(),
-                    name = uri.lastPathSegment?.substringAfterLast('/')?.take(24) ?: "Video clip",
-                    sourceDurationMs = duration
-                )
+                val clip = EditorClip(uri = uri.toString(),
+                    name = uri.lastPathSegment?.substringAfterLast('/')?.take(24) ?: "Video",
+                    sourceDurationMs = duration)
                 clips.add(clip)
                 selectedId = clip.id
             }
         }
-        store.save(clips)
+        saveProject()
+    }
+    val audioPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri ->
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val retriever = MediaMetadataRetriever()
+            val duration = runCatching {
+                retriever.setDataSource(context, uri)
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            }.getOrDefault(0L)
+            runCatching { retriever.release() }
+            if (duration > 0L) audioTracks.add(AudioTrack(uri = uri.toString(),
+                name = uri.lastPathSegment?.substringAfterLast('/')?.take(24) ?: "Audio",
+                durationMs = duration))
+        }
+        saveProject()
     }
 
     DisposableEffect(player) {
@@ -94,15 +113,10 @@ private fun MonarchXApp() {
     LaunchedEffect(selectedId) {
         val clip = selected ?: return@LaunchedEffect
         player.stop()
-        player.setMediaItem(
-            MediaItem.Builder().setUri(Uri.parse(clip.uri))
-                .setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(clip.startMs)
-                        .setEndPositionMs(clip.endMs)
-                        .build()
-                ).build()
-        )
+        player.setMediaItem(MediaItem.Builder().setUri(Uri.parse(clip.uri))
+            .setClippingConfiguration(MediaItem.ClippingConfiguration.Builder()
+                .setStartPositionMs(clip.startMs).setEndPositionMs(clip.endMs).build()).build())
+        player.setPlaybackSpeed(clip.speed.coerceIn(0.25f, 4f))
         player.prepare()
         player.seekTo(0L)
         playerDuration = clip.durationMs
@@ -114,149 +128,159 @@ private fun MonarchXApp() {
                 playhead = player.currentPosition
                 if (player.duration > 0L) playerDuration = player.duration
             }
-            kotlinx.coroutines.delay(150)
+            delay(150)
         }
     }
-    LaunchedEffect(clips.toList()) { store.save(clips) }
+    LaunchedEffect(clips.toList(), audioTracks.toList(), textOverlays.toList()) { saveProject() }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        primary = Color(0xFFB9A0FF), background = Color(0xFF101014),
-        surface = Color(0xFF1A1A22)
-    )) {
+    MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFB9A0FF),
+        background = Color(0xFF101014), surface = Color(0xFF1A1A22))) {
         Scaffold(containerColor = Color(0xFF101014)) { padding ->
-            Column(
-                Modifier.fillMaxSize().padding(padding).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            Column(Modifier.fillMaxSize().padding(padding).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("MONARCHX", style = MaterialTheme.typography.titleLarge)
-                        Text("Mobile editing studio · 0.3.0", color = Color.LightGray,
+                        Text("Native editing studio · 0.4.0", color = Color.LightGray,
                             style = MaterialTheme.typography.labelSmall)
                     }
-                    IconButton(onClick = { store.save(clips) }) {
+                    IconButton(onClick = { saveProject(); exportMessage = "Project saved" }) {
                         Icon(Icons.Default.Save, "Save project")
                     }
-                    IconButton(onClick = { picker.launch(arrayOf("video/*")) }) {
+                    IconButton(onClick = { videoPicker.launch(arrayOf("video/*")) }) {
                         Icon(Icons.Default.Add, "Import videos")
                     }
                 }
-                Box(
-                    Modifier.fillMaxWidth().weight(1f)
-                        .background(Color.Black, RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black, RoundedCornerShape(14.dp)),
+                    contentAlignment = Alignment.Center) {
                     if (selected != null) {
-                        AndroidView(
-                            factory = { PlayerView(it).apply { this.player = player; useController = true } },
-                            update = { it.player = player },
-                            modifier = Modifier.fillMaxSize()
-                        )
+                        AndroidView(factory = { PlayerView(it).apply { player = player; useController = true } },
+                            update = { it.player = player }, modifier = Modifier.fillMaxSize())
+                        val activeOverlay = textOverlays.lastOrNull { playhead in it.startMs..it.endMs }
+                        if (activeOverlay != null) {
+                            Text(activeOverlay.text, color = Color(activeOverlay.colorArgb.toULong()),
+                                style = MaterialTheme.typography.headlineMedium,
+                                modifier = Modifier.align(Alignment.Center))
+                        }
                     } else {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.Movie, null, tint = Color(0xFFB9A0FF),
-                                modifier = Modifier.size(48.dp))
+                            Icon(Icons.Default.Movie, null, tint = Color(0xFFB9A0FF), modifier = Modifier.size(48.dp))
                             Text("Import videos to start editing")
                         }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("PLAYHEAD  ${TimelineEditor.formatTime(playhead)}",
-                        modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                    Text(TimelineEditor.formatTime(playerDuration),
-                        color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
+                    Text("PLAYHEAD  ${TimelineEditor.formatTime(playhead)}", Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelMedium)
+                    Text(TimelineEditor.formatTime(playerDuration), color = Color.LightGray,
+                        style = MaterialTheme.typography.labelSmall)
                 }
-                Slider(
-                    value = playhead.coerceAtMost(playerDuration.coerceAtLeast(1L)).toFloat(),
+                Slider(value = playhead.coerceAtMost(playerDuration.coerceAtLeast(1L)).toFloat(),
                     onValueChange = { playhead = it.toLong(); player.seekTo(playhead) },
                     valueRange = 0f..playerDuration.coerceAtLeast(1L).toFloat(),
-                    enabled = selected != null && playerDuration > 0L
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(
-                        onClick = {
-                            val clip = selected ?: return@FilledTonalButton
-                            val cutSource = clip.startMs + (playhead * clip.speed).toLong()
-                            val pieces = TimelineEditor.split(clip, cutSource) ?: return@FilledTonalButton
-                            val index = clips.indexOfFirst { it.id == clip.id }
-                            if (index >= 0) {
-                                clips.removeAt(index)
-                                clips.addAll(index, pieces)
-                                selectedId = pieces.first().id
-                            }
-                        }, enabled = selected != null && playhead > 0L && playhead < playerDuration
-                    ) {
-                        Icon(Icons.Default.ContentCut, null)
-                        Spacer(Modifier.width(4.dp)); Text("Split")
+                    enabled = selected != null && playerDuration > 0L)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilledTonalButton(onClick = {
+                        val clip = selected ?: return@FilledTonalButton
+                        val cut = clip.startMs + (playhead * clip.speed).toLong()
+                        val pieces = TimelineEditor.split(clip, cut) ?: return@FilledTonalButton
+                        val index = clips.indexOfFirst { it.id == clip.id }
+                        if (index >= 0) { clips.removeAt(index); clips.addAll(index, pieces); selectedId = pieces.first().id }
+                    }, enabled = selected != null && playhead > 0L && playhead < playerDuration) {
+                        Icon(Icons.Default.ContentCut, null); Text("Split")
                     }
-                    OutlinedButton(
-                        onClick = {
-                            selected?.let { clip ->
-                                clips.removeAll { it.id == clip.id }
-                                selectedId = clips.firstOrNull()?.id
-                            }
-                        }, enabled = selected != null
-                    ) {
-                        Icon(Icons.Default.Delete, null)
-                        Spacer(Modifier.width(4.dp)); Text("Remove")
+                    OutlinedButton(onClick = {
+                        selected?.let { clips.removeAll { c -> c.id == it.id }; selectedId = clips.firstOrNull()?.id }
+                    }, enabled = selected != null) {
+                        Icon(Icons.Default.Delete, null); Text("Remove")
                     }
                     Spacer(Modifier.weight(1f))
-                    Button(
-                        onClick = {
-                            selected?.let {
-                                exporting = true
-                                exportMessage = "Exporting selected clip…"
-                                exporter.export(clips.toList())
-                            }
-                        }, enabled = selected != null && !exporting
-                    ) {
-                        Icon(Icons.Default.FileDownload, null)
-                        Spacer(Modifier.width(4.dp)); Text("Export")
+                    Button(onClick = {
+                        exporting = true; exportMessage = "Rendering video and audio…"
+                        exporter.export(clips.toList(), audioTracks.toList())
+                    }, enabled = clips.isNotEmpty() && !exporting) {
+                        Icon(Icons.Default.FileDownload, null); Text("Export")
                     }
                 }
-                Text("CLIPS · ${clips.size}", style = MaterialTheme.typography.labelLarge)
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                Text("VIDEO TRACK · ${clips.size}", style = MaterialTheme.typography.labelLarge)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     clips.forEach { clip ->
-                        FilterChip(
-                            selected = clip.id == selectedId,
-                            onClick = { selectedId = clip.id },
-                            label = { Text(clip.name, maxLines = 1) }
-                        )
+                        FilterChip(selected = clip.id == selectedId, onClick = { selectedId = clip.id },
+                            label = { Text(clip.name, maxLines = 1) })
                     }
                     if (clips.isEmpty()) Text("No clips yet", color = Color.Gray)
                 }
                 selected?.let { clip ->
-                    Text("TRIM · in ${TimelineEditor.formatTime(clip.startMs)} · out ${TimelineEditor.formatTime(clip.endMs)}",
+                    Text("TRIM · ${TimelineEditor.formatTime(clip.startMs)} – ${TimelineEditor.formatTime(clip.endMs)}",
                         style = MaterialTheme.typography.labelSmall)
                     var trimStart by remember(clip.id, clip.startMs) { mutableFloatStateOf(clip.startMs.toFloat()) }
                     var trimEnd by remember(clip.id, clip.endMs) { mutableFloatStateOf(clip.endMs.toFloat()) }
-                    Slider(
-                        value = trimStart.coerceAtMost(trimEnd - 100f),
+                    Slider(value = trimStart.coerceAtMost(trimEnd - 100f),
                         onValueChange = { trimStart = it },
-                        valueRange = 0f..clip.sourceDurationMs.toFloat().coerceAtLeast(100f)
-                    )
-                    Slider(
-                        value = trimEnd.coerceAtLeast(trimStart + 100f),
+                        valueRange = 0f..clip.sourceDurationMs.toFloat().coerceAtLeast(100f))
+                    Slider(value = trimEnd.coerceAtLeast(trimStart + 100f),
                         onValueChange = { trimEnd = it },
-                        valueRange = 0f..clip.sourceDurationMs.toFloat().coerceAtLeast(100f)
-                    )
+                        valueRange = 0f..clip.sourceDurationMs.toFloat().coerceAtLeast(100f))
                     OutlinedButton(onClick = {
                         TimelineEditor.trim(clip, trimStart.toLong(), trimEnd.toLong())?.let { updated ->
-                            val index = clips.indexOfFirst { it.id == clip.id }
-                            if (index >= 0) clips[index] = updated
+                            val i = clips.indexOfFirst { it.id == clip.id }; if (i >= 0) clips[i] = updated
                         }
                     }) { Text("Apply trim") }
+                    Text("PLAYBACK SPEED · ${"%.2f".format(selectedSpeed)}×",
+                        style = MaterialTheme.typography.labelSmall)
+                    Slider(value = selectedSpeed, onValueChange = {
+                        selectedSpeed = it; player.setPlaybackSpeed(it)
+                    }, onValueChangeFinished = {
+                        val i = clips.indexOfFirst { it.id == clip.id }
+                        if (i >= 0) clips[i] = clips[i].copy(speed = selectedSpeed)
+                    }, valueRange = 0.25f..4f)
                 }
-                if (exportMessage != null) {
-                    Text(exportMessage!!, color = Color(0xFFB9A0FF),
-                        style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("AUDIO TRACKS · ${audioTracks.size}", Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge)
+                    TextButton(onClick = { audioPicker.launch(arrayOf("audio/*")) }) { Text("＋ Add audio") }
                 }
-                Text("Projects auto-save locally. Export concatenates clips in timeline order. Advanced overlays and audio mixing are being integrated.",
+                if (audioTracks.isNotEmpty()) {
+                    audioTracks.forEach { track ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(track.name, Modifier.weight(1f), maxLines = 1,
+                                style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { audioTracks.remove(track) }) { Text("Remove") }
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("TEXT OVERLAYS · ${textOverlays.size}", Modifier.weight(1f),
+                        style = MaterialTheme.typography.labelLarge)
+                    TextButton(onClick = { showTextDialog = true }) { Text("＋ Add text") }
+                }
+                textOverlays.forEach { overlay ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${overlay.text} · ${overlay.startMs}–${overlay.endMs} ms",
+                            Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                        TextButton(onClick = { textOverlays.remove(overlay) }) { Text("Remove") }
+                    }
+                }
+                if (exportMessage != null) Text(exportMessage!!, color = Color(0xFFB9A0FF),
+                    style = MaterialTheme.typography.bodySmall)
+                Text("Audio tracks are mixed during export. Text overlays currently preview in the editor; text burn-in, transitions and visual filter rendering are not yet wired to export.",
                     color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
+    }
+    if (showTextDialog) {
+        AlertDialog(onDismissRequest = { showTextDialog = false },
+            title = { Text("Add text overlay") },
+            text = { OutlinedTextField(value = overlayDraft, onValueChange = { overlayDraft = it },
+                label = { Text("Text") }, singleLine = false) },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (overlayDraft.isNotBlank()) textOverlays.add(TextOverlay(text = overlayDraft,
+                        startMs = playhead, endMs = (playhead + 3000L).coerceAtMost(clips.sumOf { it.durationMs })))
+                    overlayDraft = ""; showTextDialog = false
+                }) { Text("Add") }
+            },
+            dismissButton = { TextButton(onClick = { showTextDialog = false }) { Text("Cancel") } })
     }
 }
