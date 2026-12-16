@@ -2,6 +2,8 @@ package com.monarchx.editor
 
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.widget.ImageView
+import com.bumptech.glide.Glide
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -54,6 +56,7 @@ private fun MonarchXApp() {
     val clips = remember { mutableStateListOf<EditorClip>().apply { addAll(initial.clips) } }
     val audioTracks = remember { mutableStateListOf<AudioTrack>().apply { addAll(initial.audioTracks) } }
     val textOverlays = remember { mutableStateListOf<TextOverlay>().apply { addAll(initial.textOverlays) } }
+    val imageOverlays = remember { mutableStateListOf<ImageOverlay>().apply { addAll(initial.imageOverlays) } }
     val clipEffects = remember { mutableStateListOf<ClipEffect>().apply { addAll(initial.effects) } }
     var exportSettings by remember { mutableStateOf(initial.exportSettings) }
     var selectedId by remember { mutableStateOf(clips.firstOrNull()?.id) }
