@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -145,8 +146,8 @@ private fun MonarchXApp() {
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFB9A0FF),
         background = Color(0xFF101014), surface = Color(0xFF1A1A22))) {
         Scaffold(containerColor = Color(0xFF101014)) { padding ->
-            Column(Modifier.fillMaxSize().padding(padding).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(padding).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("MONARCHX", style = MaterialTheme.typography.titleLarge)
@@ -160,7 +161,9 @@ private fun MonarchXApp() {
                         Icon(Icons.Default.Add, "Import videos")
                     }
                 }
-                Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black, RoundedCornerShape(14.dp)),
+                Text("LIVE VIDEO PREVIEW", style = MaterialTheme.typography.labelLarge, color = Color(0xFFB9A0FF))
+                Box(Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 320.dp)
+                    .aspectRatio(16f / 9f).background(Color.Black, RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center) {
                     if (selected != null) {
                         AndroidView(factory = { PlayerView(it).apply { setPlayer(player); useController = true } },
@@ -189,7 +192,7 @@ private fun MonarchXApp() {
                     valueRange = 0f..playerDuration.coerceAtLeast(1L).toFloat(),
                     enabled = selected != null && playerDuration > 0L)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilledTonalButton(onClick = {
+                    FilledTonalButton(modifier = Modifier.heightIn(min = 48.dp), onClick = {
                         val clip = selected ?: return@FilledTonalButton
                         val cut = clip.startMs + (playhead * clip.speed).toLong()
                         val pieces = TimelineEditor.split(clip, cut) ?: return@FilledTonalButton
@@ -198,13 +201,13 @@ private fun MonarchXApp() {
                     }, enabled = selected != null && playhead > 0L && playhead < playerDuration) {
                         Icon(Icons.Default.ContentCut, null); Text("Split")
                     }
-                    OutlinedButton(onClick = {
+                    OutlinedButton(modifier = Modifier.heightIn(min = 48.dp), onClick = {
                         selected?.let { clips.removeAll { c -> c.id == it.id }; selectedId = clips.firstOrNull()?.id }
                     }, enabled = selected != null) {
                         Icon(Icons.Default.Delete, null); Text("Remove")
                     }
                     Spacer(Modifier.weight(1f))
-                    Button(onClick = {
+                    Button(modifier = Modifier.heightIn(min = 48.dp), onClick = {
                         exporting = true; exportMessage = "Rendering video and audio…"
                         exporter.export(clips.toList(), audioTracks.toList(), clipEffects.toList(), exportSettings)
                     }, enabled = clips.isNotEmpty() && !exporting) {
@@ -280,7 +283,7 @@ private fun MonarchXApp() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("TEXT OVERLAYS · ${textOverlays.size}", Modifier.weight(1f),
                         style = MaterialTheme.typography.labelLarge)
-                    TextButton(onClick = { showTextDialog = true }) { Text("＋ Add text") }
+                    FilledTonalButton(modifier = Modifier.heightIn(min = 48.dp), onClick = { showTextDialog = true }) { Text("＋ Add text") }
                 }
                 textOverlays.forEach { overlay ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -291,7 +294,7 @@ private fun MonarchXApp() {
                 }
                 if (exportMessage != null) Text(exportMessage!!, color = Color(0xFFB9A0FF),
                     style = MaterialTheme.typography.bodySmall)
-                Text("Monochrome filter and selected output size are rendered on export. Text remains preview-only by design.",
+                Text("Text is visible in the live preview only and is not burned into the exported video.",
                     color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
@@ -300,13 +303,14 @@ private fun MonarchXApp() {
         AlertDialog(onDismissRequest = { showTextDialog = false },
             title = { Text("Add text overlay") },
             text = { OutlinedTextField(value = overlayDraft, onValueChange = { overlayDraft = it },
-                label = { Text("Text") }, singleLine = false) },
+                label = { Text("Text") }, placeholder = { Text("Type your overlay…") },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp), singleLine = false) },
             confirmButton = {
-                TextButton(onClick = {
+                FilledTonalButton(onClick = {
                     if (overlayDraft.isNotBlank()) textOverlays.add(TextOverlay(text = overlayDraft,
-                        startMs = playhead, endMs = (playhead + 3000L).coerceAtMost(clips.sumOf { it.durationMs })))
+                        startMs = playhead, endMs = playhead + 3000L))
                     overlayDraft = ""; showTextDialog = false
-                }) { Text("Add") }
+                }) { Text("Add to preview") }
             },
             dismissButton = { TextButton(onClick = { showTextDialog = false }) { Text("Cancel") } })
     }
