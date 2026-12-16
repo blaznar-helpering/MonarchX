@@ -2,9 +2,9 @@
 
 [![Android build](https://github.com/blaznar-helpering/MonarchX/actions/workflows/android.yml/badge.svg)](https://github.com/blaznar-helpering/MonarchX/actions/workflows/android.yml)
 
-[![Download APK](https://img.shields.io/badge/Download-Direct%20APK-6C4CE6?style=for-the-badge&logo=android)](https://github.com/blaznar-helpering/MonarchX/releases/download/latest-debug/app-debug.apk)
+[![Download APK](https://img.shields.io/badge/Download-monarchX.apk-6C4CE6?style=for-the-badge&logo=android)](https://github.com/blaznar-helpering/MonarchX/releases/download/latest-debug/monarchX.apk)
 
-**[⬇ Download MonarchX APK](https://github.com/blaznar-helpering/MonarchX/releases/download/latest-debug/app-debug.apk)**
+**[⬇ Download monarchX.apk](https://github.com/blaznar-helpering/MonarchX/releases/download/latest-debug/monarchX.apk)**
 
 The link above downloads the APK file directly. GitHub Actions also keeps a ZIP artifact for 30 days. These are debug builds for testing, not signed Play Store releases.
 
@@ -32,4 +32,4 @@ Native Android video editor built with Kotlin, Jetpack Compose and AndroidX Medi
 
 ## Build and verification
 Open the project in Android Studio with Android SDK 35 and JDK 17, or run `gradle assembleDebug`.
-GitHub Actions builds `app-debug.apk`, uploads a ZIP artifact, and publishes the APK as a downloadable asset at the direct link above after successful builds on `main`. Real-device export/playback tests are still required.
+GitHub Actions builds the APK as `monarchX.apk`, uploads a ZIP artifact, and publishes the APK as a downloadable asset at the direct link above after successful builds on `main`. Real-device export/playback tests are still required.
