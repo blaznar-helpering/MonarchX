@@ -2,9 +2,11 @@
 
 [![Android build](https://github.com/blaznar-helpering/MonarchX/actions/workflows/android.yml/badge.svg)](https://github.com/blaznar-helpering/MonarchX/actions/workflows/android.yml)
 
-[![Download APK](https://img.shields.io/badge/Download-Latest%20APK-6C4CE6?style=for-the-badge&logo=android)](https://github.com/blaznar-helpering/MonarchX/actions/workflows/android.yml)
+[![Download APK](https://img.shields.io/badge/Download-Direct%20APK-6C4CE6?style=for-the-badge&logo=android)](https://github.com/blaznar-helpering/MonarchX/releases/download/latest-debug/app-debug.apk)
 
-**Download:** Open the latest successful **Android build** run above and download the `MonarchX-debug-apk` artifact. GitHub Actions builds are debug APKs for testing, not a signed Play Store release. The workflow keeps each APK artifact for 30 days.
+**[⬇ Download MonarchX APK](https://github.com/blaznar-helpering/MonarchX/releases/download/latest-debug/app-debug.apk)**
+
+The link above downloads the APK file directly. GitHub Actions also keeps a ZIP artifact for 30 days. These are debug builds for testing, not signed Play Store releases.
 
 Native Android video editor built with Kotlin, Jetpack Compose and AndroidX Media3.
 
@@ -20,16 +22,14 @@ Native Android video editor built with Kotlin, Jetpack Compose and AndroidX Medi
 - Save and restore clips, audio tracks, text overlays, clip effects and export profile metadata.
 
 ## Still in progress
-- Text overlays are not yet burned into the exported video and never will be.
+- Text overlays remain preview-only and are not included in exported videos.
 - Audio gain, fade automation and preview mixing controls are not yet complete.
 - Per-clip speed is previewed but not yet applied to export.
 - Sepia, vintage, blur and contrast are model options but are not all implemented as render effects.
 - Transitions and crossfades are not implemented.
 - Frame-rate and bitrate options are stored but not yet applied to the encoder.
-- Text overlays intentionally remain preview-only and are not burned into exports.
-- Audio gain/fade automation, exported speed changes, additional filters, transitions, and encoder frame-rate/bitrate controls are still in progress.
 - Gallery publishing is implemented in the exporter; verify it on a real Android device.
 
 ## Build and verification
 Open the project in Android Studio with Android SDK 35 and JDK 17, or run `gradle assembleDebug`.
-GitHub Actions builds `app-debug.apk` and uploads it as the `MonarchX-debug-apk` artifact. Real-device export/playback tests are still required.
+GitHub Actions builds `app-debug.apk`, uploads a ZIP artifact, and publishes the APK as a downloadable asset at the direct link above after successful builds on `main`. Real-device export/playback tests are still required.
