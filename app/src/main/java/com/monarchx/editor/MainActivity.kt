@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.RgbFilter
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
@@ -40,6 +42,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
+@OptIn(UnstableApi::class)
 private fun MonarchXApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val store = remember { ProjectStore(context) }
@@ -47,6 +50,8 @@ private fun MonarchXApp() {
     val clips = remember { mutableStateListOf<EditorClip>().apply { addAll(initial.clips) } }
     val audioTracks = remember { mutableStateListOf<AudioTrack>().apply { addAll(initial.audioTracks) } }
     val textOverlays = remember { mutableStateListOf<TextOverlay>().apply { addAll(initial.textOverlays) } }
+    val clipEffects = remember { mutableStateListOf<ClipEffect>().apply { addAll(initial.effects) } }
+    var exportSettings by remember { mutableStateOf(initial.exportSettings) }
     var selectedId by remember { mutableStateOf(clips.firstOrNull()?.id) }
     val selected = clips.firstOrNull { it.id == selectedId }
     var playhead by remember { mutableLongStateOf(0L) }
@@ -68,8 +73,8 @@ private fun MonarchXApp() {
     }
 
     fun saveProject() = store.saveProject(
-        ProjectDocument(clips.toList(), audioTracks.toList(), textOverlays.toList(), initial.effects,
-            initial.transitions, initial.exportSettings)
+        ProjectDocument(clips.toList(), audioTracks.toList(), textOverlays.toList(), clipEffects.toList(),
+            initial.transitions, exportSettings)
     )
 
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -131,7 +136,11 @@ private fun MonarchXApp() {
             delay(150)
         }
     }
-    LaunchedEffect(clips.toList(), audioTracks.toList(), textOverlays.toList()) { saveProject() }
+    LaunchedEffect(clips.toList(), audioTracks.toList(), textOverlays.toList(), clipEffects.toList(), exportSettings) { saveProject() }
+    LaunchedEffect(selectedId, clipEffects.toList()) {
+        val active = clipEffects.firstOrNull { it.clipId == selectedId }?.effect ?: VideoEffect.NONE
+        player.setVideoEffects(if (active == VideoEffect.MONOCHROME) listOf(RgbFilter.createGrayscaleFilter()) else emptyList())
+    }
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFB9A0FF),
         background = Color(0xFF101014), surface = Color(0xFF1A1A22))) {
@@ -141,7 +150,7 @@ private fun MonarchXApp() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("MONARCHX", style = MaterialTheme.typography.titleLarge)
-                        Text("Native editing studio · 0.4.0", color = Color.LightGray,
+                        Text("Native editing studio · 0.5.0", color = Color.LightGray,
                             style = MaterialTheme.typography.labelSmall)
                     }
                     IconButton(onClick = { saveProject(); exportMessage = "Project saved" }) {
@@ -154,7 +163,7 @@ private fun MonarchXApp() {
                 Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black, RoundedCornerShape(14.dp)),
                     contentAlignment = Alignment.Center) {
                     if (selected != null) {
-                        AndroidView(factory = { PlayerView(it).apply { player = player; useController = true } },
+                        AndroidView(factory = { PlayerView(it).apply { setPlayer(player); useController = true } },
                             update = { it.player = player }, modifier = Modifier.fillMaxSize())
                         val activeOverlay = textOverlays.lastOrNull { playhead in it.startMs..it.endMs }
                         if (activeOverlay != null) {
@@ -197,7 +206,7 @@ private fun MonarchXApp() {
                     Spacer(Modifier.weight(1f))
                     Button(onClick = {
                         exporting = true; exportMessage = "Rendering video and audio…"
-                        exporter.export(clips.toList(), audioTracks.toList())
+                        exporter.export(clips.toList(), audioTracks.toList(), clipEffects.toList(), exportSettings)
                     }, enabled = clips.isNotEmpty() && !exporting) {
                         Icon(Icons.Default.FileDownload, null); Text("Export")
                     }
@@ -227,6 +236,14 @@ private fun MonarchXApp() {
                             val i = clips.indexOfFirst { it.id == clip.id }; if (i >= 0) clips[i] = updated
                         }
                     }) { Text("Apply trim") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("FILTER", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+                        val monochrome = clipEffects.any { it.clipId == clip.id && it.effect == VideoEffect.MONOCHROME }
+                        FilterChip(selected = monochrome, onClick = {
+                            clipEffects.removeAll { it.clipId == clip.id }
+                            if (!monochrome) clipEffects.add(ClipEffect(clip.id, VideoEffect.MONOCHROME))
+                        }, label = { Text("Monochrome") })
+                    }
                     Text("PLAYBACK SPEED · ${"%.2f".format(selectedSpeed)}×",
                         style = MaterialTheme.typography.labelSmall)
                     Slider(value = selectedSpeed, onValueChange = {
@@ -264,7 +281,7 @@ private fun MonarchXApp() {
                 }
                 if (exportMessage != null) Text(exportMessage!!, color = Color(0xFFB9A0FF),
                     style = MaterialTheme.typography.bodySmall)
-                Text("Audio tracks are mixed during export. Text overlays currently preview in the editor; text burn-in, transitions and visual filter rendering are not yet wired to export.",
+                Text("Monochrome filter and output size are rendered on export. Text burn-in, transitions, speed-ramp export and per-track audio fades still need implementation.",
                     color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
