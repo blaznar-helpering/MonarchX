@@ -20,7 +20,7 @@ Native Android video editor built with Kotlin, Jetpack Compose and AndroidX Medi
 - Save and restore clips, audio tracks, text overlays, clip effects and export profile metadata.
 
 ## Still in progress
-- Text overlays are not yet burned into the exported video.
+- Text overlays are not yet burned into the exported video and never will be.
 - Audio gain, fade automation and preview mixing controls are not yet complete.
 - Per-clip speed is previewed but not yet applied to export.
 - Sepia, vintage, blur and contrast are model options but are not all implemented as render effects.
