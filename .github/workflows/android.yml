@@ -24,11 +24,14 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug
 
+      - name: Rename APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk monarchX.apk
+
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: MonarchX-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: monarchX.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -42,5 +45,5 @@ jobs:
             Automated debug build of MonarchX for testing.
             This is not a signed Play Store release.
           prerelease: true
-          files: app/build/outputs/apk/debug/app-debug.apk
+          files: monarchX.apk
           overwrite_files: true
