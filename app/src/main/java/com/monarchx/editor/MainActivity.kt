@@ -110,7 +110,9 @@ private fun MonarchXApp() {
         uris.forEach { uri ->
             runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val name = uri.lastPathSegment?.substringAfterLast('/')?.take(28) ?: "Image or GIF"
-            imageOverlays.add(ImageOverlay(uri = uri.toString(), name = name, startMs = playhead, endMs = playhead + 3000L))
+            val overlay = ImageOverlay(uri = uri.toString(), name = name, startMs = playhead, endMs = playhead + 3000L)
+            imageOverlays.add(overlay)
+            selectedImageOverlayId = overlay.id
         }
         saveProject()
     }
@@ -451,7 +453,7 @@ private fun MonarchXApp() {
                             FilterChip(selected = overlay.colorArgb == argb, onClick = {
                                 val i = textOverlays.indexOfFirst { it.id == overlay.id }
                                 if (i >= 0) textOverlays[i] = overlay.copy(colorArgb = argb)
-                            }, label = { Text("●", color = Color(argb)) })
+                            }, label = { Text("●", color = Color(argb.toULong())) })
                         }
                     }
                     Text("Visible from ${TimelineEditor.formatTime(overlay.startMs)} to ${TimelineEditor.formatTime(overlay.endMs)}")
