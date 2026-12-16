@@ -8,11 +8,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCut
@@ -61,6 +65,7 @@ private fun MonarchXApp() {
     var exporting by remember { mutableStateOf(false) }
     var showTextDialog by remember { mutableStateOf(false) }
     var overlayDraft by remember { mutableStateOf("") }
+    var selectedOverlayId by remember { mutableStateOf(textOverlays.lastOrNull()?.id) }
     var selectedSpeed by remember(selectedId) { mutableFloatStateOf(selected?.speed ?: 1f) }
     val player = remember { ExoPlayer.Builder(context).build() }
     val exporter = remember {
@@ -162,20 +167,40 @@ private fun MonarchXApp() {
                     }
                 }
                 Text("LIVE VIDEO PREVIEW", style = MaterialTheme.typography.labelLarge, color = Color(0xFFB9A0FF))
-                Box(Modifier.fillMaxWidth().heightIn(min = 220.dp, max = 320.dp)
-                    .aspectRatio(16f / 9f).background(Color.Black, RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center) {
+                BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                    .background(Color.Black, RoundedCornerShape(14.dp))) {
                     if (selected != null) {
-                        AndroidView(factory = { PlayerView(it).apply { setPlayer(player); useController = true } },
+                        AndroidView(factory = { PlayerView(it).apply { setPlayer(player); useController = false } },
                             update = { it.player = player }, modifier = Modifier.fillMaxSize())
-                        val activeOverlay = textOverlays.lastOrNull { playhead in it.startMs..it.endMs }
-                        if (activeOverlay != null) {
-                            Text(activeOverlay.text, color = Color(activeOverlay.colorArgb.toULong()),
+                        val density = androidx.compose.ui.platform.LocalDensity.current.density
+                        textOverlays.filter { playhead in it.startMs..it.endMs }.forEach { overlay ->
+                            val pose = KeyframeEngine.evaluate(overlay.keyframes, playhead)
+                            val x = pose?.x ?: 0f
+                            val y = pose?.y ?: 0f
+                            Text(overlay.text, color = Color(overlay.colorArgb.toULong()),
                                 style = MaterialTheme.typography.headlineMedium,
-                                modifier = Modifier.align(Alignment.Center))
+                                modifier = Modifier.align(Alignment.Center)
+                                    .offset(x = (x * maxWidth.value).dp, y = (y * maxHeight.value).dp)
+                                    .background(if (overlay.id == selectedOverlayId) Color(0x553B2C68) else Color.Transparent,
+                                        RoundedCornerShape(4.dp))
+                                    .pointerInput(overlay.id, playhead, maxWidth, maxHeight) {
+                                        detectDragGestures { change, dragAmount ->
+                                            change.consume()
+                                            val index = textOverlays.indexOfFirst { it.id == overlay.id }
+                                            if (index >= 0) {
+                                                val current = KeyframeEngine.evaluate(overlay.keyframes, playhead)
+                                                val next = Keyframe(timeMs = playhead,
+                                                    x = (current?.x ?: 0f) + dragAmount.x / (size.width.coerceAtLeast(1) * 1f),
+                                                    y = (current?.y ?: 0f) + dragAmount.y / (size.height.coerceAtLeast(1) * 1f))
+                                                val frames = overlay.keyframes.filterNot { it.timeMs == playhead } + next
+                                                textOverlays[index] = overlay.copy(keyframes = frames.sortedBy { it.timeMs })
+                                                selectedOverlayId = overlay.id
+                                            }
+                                        }
+                                    })
                         }
                     } else {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                             Icon(Icons.Default.Movie, null, tint = Color(0xFFB9A0FF), modifier = Modifier.size(48.dp))
                             Text("Import videos to start editing")
                         }
@@ -186,6 +211,14 @@ private fun MonarchXApp() {
                         style = MaterialTheme.typography.labelMedium)
                     Text(TimelineEditor.formatTime(playerDuration), color = Color.LightGray,
                         style = MaterialTheme.typography.labelSmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { playhead = (playhead - 33L).coerceAtLeast(0L); player.seekTo(playhead) },
+                        enabled = selected != null && playhead > 0L) { Text("− 1 frame") }
+                    OutlinedButton(onClick = { playhead = (playhead + 33L).coerceAtMost(playerDuration); player.seekTo(playhead) },
+                        enabled = selected != null && playhead < playerDuration) { Text("+ 1 frame") }
+                    Spacer(Modifier.weight(1f))
+                    Text("Drag text in preview", color = Color.LightGray, style = MaterialTheme.typography.labelSmall)
                 }
                 Slider(value = playhead.coerceAtMost(playerDuration.coerceAtLeast(1L)).toFloat(),
                     onValueChange = { playhead = it.toLong(); player.seekTo(playhead) },
@@ -287,10 +320,51 @@ private fun MonarchXApp() {
                 }
                 textOverlays.forEach { overlay ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${overlay.text} · ${overlay.startMs}–${overlay.endMs} ms",
-                            Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodySmall)
-                        TextButton(onClick = { textOverlays.remove(overlay) }) { Text("Remove") }
+                        FilterChip(selected = overlay.id == selectedOverlayId,
+                            onClick = { selectedOverlayId = overlay.id; player.pause() },
+                            label = { Text(overlay.text, maxLines = 1) })
+                        Spacer(Modifier.weight(1f))
+                        Text("${overlay.keyframes.size} keys", style = MaterialTheme.typography.labelSmall,
+                            color = Color.LightGray)
+                        TextButton(onClick = { textOverlays.remove(overlay); if (selectedOverlayId == overlay.id) selectedOverlayId = null }) { Text("Remove") }
                     }
+                }
+                textOverlays.firstOrNull { it.id == selectedOverlayId }?.let { overlay ->
+                    Text("TEXT EDITOR · ${overlay.text}", style = MaterialTheme.typography.labelLarge,
+                        color = Color(0xFFB9A0FF))
+                    Text("Visible from ${TimelineEditor.formatTime(overlay.startMs)} to ${TimelineEditor.formatTime(overlay.endMs)}")
+                    var textStart by remember(overlay.id, overlay.startMs) { mutableFloatStateOf(overlay.startMs.toFloat()) }
+                    var textEnd by remember(overlay.id, overlay.endMs) { mutableFloatStateOf(overlay.endMs.toFloat()) }
+                    Text("Start")
+                    Slider(value = textStart.coerceIn(0f, playerDuration.coerceAtLeast(1L).toFloat()),
+                        onValueChange = { textStart = it },
+                        onValueChangeFinished = {
+                            val i = textOverlays.indexOfFirst { it.id == overlay.id }
+                            if (i >= 0) textOverlays[i] = overlay.copy(startMs = textStart.toLong().coerceAtMost(textEnd.toLong() - 100L).coerceAtLeast(0L))
+                        }, valueRange = 0f..playerDuration.coerceAtLeast(1L).toFloat())
+                    Text("End / extend duration")
+                    Slider(value = textEnd.coerceIn(100f, playerDuration.coerceAtLeast(100L).toFloat()),
+                        onValueChange = { textEnd = it },
+                        onValueChangeFinished = {
+                            val i = textOverlays.indexOfFirst { it.id == overlay.id }
+                            if (i >= 0) textOverlays[i] = overlay.copy(endMs = textEnd.toLong().coerceAtLeast(overlay.startMs + 100L))
+                        }, valueRange = 100f..playerDuration.coerceAtLeast(100L).toFloat())
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = {
+                            val pose = KeyframeEngine.evaluate(overlay.keyframes, playhead)
+                            val key = Keyframe(timeMs = playhead, x = pose?.x ?: 0f, y = pose?.y ?: 0f,
+                                scale = pose?.scale ?: 1f, rotation = pose?.rotation ?: 0f, opacity = pose?.opacity ?: 1f)
+                            val i = textOverlays.indexOfFirst { it.id == overlay.id }
+                            if (i >= 0) textOverlays[i] = overlay.copy(keyframes =
+                                (overlay.keyframes.filterNot { it.timeMs == playhead } + key).sortedBy { it.timeMs })
+                        }) { Text("＋ Add keyframe here") }
+                        OutlinedButton(onClick = {
+                            val i = textOverlays.indexOfFirst { it.id == overlay.id }
+                            if (i >= 0) textOverlays[i] = overlay.copy(keyframes = emptyList())
+                        }, enabled = overlay.keyframes.isNotEmpty()) { Text("Clear motion") }
+                    }
+                    Text("Move the text in the preview at different frames to create motion between keyframes.",
+                        color = Color.Gray, style = MaterialTheme.typography.labelSmall)
                 }
                 if (exportMessage != null) Text(exportMessage!!, color = Color(0xFFB9A0FF),
                     style = MaterialTheme.typography.bodySmall)
@@ -307,8 +381,12 @@ private fun MonarchXApp() {
                 modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp), singleLine = false) },
             confirmButton = {
                 FilledTonalButton(onClick = {
-                    if (overlayDraft.isNotBlank()) textOverlays.add(TextOverlay(text = overlayDraft,
-                        startMs = playhead, endMs = playhead + 3000L))
+                    if (overlayDraft.isNotBlank()) {
+                        val created = TextOverlay(text = overlayDraft,
+                            startMs = playhead, endMs = (playhead + 3000L).coerceAtMost(playerDuration.coerceAtLeast(playhead + 3000L)))
+                        textOverlays.add(created)
+                        selectedOverlayId = created.id
+                    }
                     overlayDraft = ""; showTextDialog = false
                 }) { Text("Add to preview") }
             },
