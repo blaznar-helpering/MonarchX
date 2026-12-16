@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,10 +24,23 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug
 
-      - name: Upload debug APK
+      - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: MonarchX-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish direct APK download
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-debug
+          name: Latest MonarchX debug APK
+          body: |
+            Automated debug build of MonarchX for testing.
+            This is not a signed Play Store release.
+          prerelease: true
+          files: app/build/outputs/apk/debug/app-debug.apk
+          overwrite_files: true
