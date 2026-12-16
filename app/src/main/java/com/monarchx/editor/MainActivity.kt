@@ -82,7 +82,7 @@ private fun MonarchXApp() {
 
     fun saveProject() = store.saveProject(
         ProjectDocument(clips.toList(), audioTracks.toList(), textOverlays.toList(), clipEffects.toList(),
-            initial.transitions, exportSettings)
+            initial.transitions, exportSettings, imageOverlays.toList())
     )
 
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -332,9 +332,15 @@ private fun MonarchXApp() {
                 imageOverlays.forEach { overlay ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(overlay.name, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodySmall)
-                        Text("${TimelineEditor.formatTime(overlay.startMs)}–${TimelineEditor.formatTime(overlay.endMs)}", style = MaterialTheme.typography.labelSmall)
                         TextButton(onClick = { imageOverlays.remove(overlay) }) { Text("Remove") }
                     }
+                    Text("Duration · ${TimelineEditor.formatTime(overlay.endMs - overlay.startMs)}", style = MaterialTheme.typography.labelSmall)
+                    var overlayEnd by remember(overlay.id, overlay.endMs) { mutableFloatStateOf(overlay.endMs.toFloat()) }
+                    Slider(value = overlayEnd.coerceIn((overlay.startMs + 100L).toFloat(), playerDuration.coerceAtLeast(overlay.startMs + 100L).toFloat()),
+                        onValueChange = { overlayEnd = it }, onValueChangeFinished = {
+                            val index = imageOverlays.indexOfFirst { it.id == overlay.id }
+                            if (index >= 0) imageOverlays[index] = overlay.copy(endMs = overlayEnd.toLong().coerceAtLeast(overlay.startMs + 100L))
+                        }, valueRange = (overlay.startMs + 100L).toFloat()..playerDuration.coerceAtLeast(overlay.startMs + 100L).toFloat())
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("AUDIO & SOUND EFFECTS · ${audioTracks.size}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
@@ -343,10 +349,15 @@ private fun MonarchXApp() {
                 if (audioTracks.isNotEmpty()) {
                     audioTracks.forEach { track ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(track.name, Modifier.weight(1f), maxLines = 1,
-                                style = MaterialTheme.typography.bodySmall)
+                            Text(track.name, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.bodySmall)
                             TextButton(onClick = { audioTracks.remove(track) }) { Text("Remove") }
                         }
+                        Text("Sound starts at ${TimelineEditor.formatTime(track.startMs)}", style = MaterialTheme.typography.labelSmall)
+                        var audioStart by remember(track.id, track.startMs) { mutableFloatStateOf(track.startMs.toFloat()) }
+                        Slider(value = audioStart, onValueChange = { audioStart = it }, onValueChangeFinished = {
+                            val index = audioTracks.indexOfFirst { it.id == track.id }
+                            if (index >= 0) audioTracks[index] = track.copy(startMs = audioStart.toLong())
+                        }, valueRange = 0f..playerDuration.coerceAtLeast(1L).toFloat())
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
