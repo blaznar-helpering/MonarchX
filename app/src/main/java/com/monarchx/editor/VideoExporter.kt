@@ -3,6 +3,10 @@ package com.monarchx.editor
 import android.content.Context
 import android.net.Uri
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Effects
+import androidx.media3.effect.Presentation
+import androidx.media3.effect.RgbFilter
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.EditedMediaItemSequence
@@ -11,6 +15,7 @@ import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import java.io.File
 
+@OptIn(UnstableApi::class)
 class VideoExporter(
     context: Context,
     private val onFinished: (File) -> Unit,
@@ -20,10 +25,14 @@ class VideoExporter(
     private var transformer: Transformer? = null
     private var activeOutput: File? = null
 
-    fun export(clip: EditorClip) = export(listOf(clip), emptyList())
+    fun export(clip: EditorClip) = export(listOf(clip))
 
-    /** Exports the video sequence with any imported audio tracks mixed over it. */
-    fun export(clips: List<EditorClip>, audioTracks: List<AudioTrack> = emptyList()) {
+    fun export(
+        clips: List<EditorClip>,
+        audioTracks: List<AudioTrack> = emptyList(),
+        clipEffects: List<ClipEffect> = emptyList(),
+        settings: ExportSettings = ExportSettings()
+    ) {
         if (clips.isEmpty()) {
             onError("Add at least one clip before exporting")
             return
@@ -34,33 +43,56 @@ class VideoExporter(
             "MonarchX-${System.currentTimeMillis()}.mp4"
         )
         activeOutput = output
+        val profile = settings.validated()
 
-        val videoItems = clips.map { clip ->
-            val item = MediaItem.Builder().setUri(Uri.parse(clip.uri))
+        val editedVideos = clips.map { clip ->
+            val mediaItem = MediaItem.Builder()
+                .setUri(Uri.parse(clip.uri))
                 .setClippingConfiguration(
                     MediaItem.ClippingConfiguration.Builder()
                         .setStartPositionMs(clip.startMs)
                         .setEndPositionMs(clip.endMs)
                         .build()
                 ).build()
-            EditedMediaItem.Builder(item).build()
+            val visualEffects = mutableListOf<androidx.media3.common.Effect>()
+            when (clipEffects.firstOrNull { it.clipId == clip.id }?.effect ?: VideoEffect.NONE) {
+                VideoEffect.MONOCHROME -> visualEffects += RgbFilter.createGrayscaleFilter()
+                else -> Unit
+            }
+            EditedMediaItem.Builder(mediaItem)
+                .setEffects(Effects(emptyList(), visualEffects))
+                .build()
         }
-        val videoSequence = EditedMediaItemSequence.withAudioAndVideoFrom(videoItems)
-        val sequences = mutableListOf(videoSequence)
 
-        audioTracks.filter { it.durationMs > 0L }.forEach { track ->
-            val audioItem = MediaItem.Builder().setUri(Uri.parse(track.uri))
-                .setClippingConfiguration(
-                    MediaItem.ClippingConfiguration.Builder()
-                        .setStartPositionMs(track.sourceOffsetMs)
-                        .setEndPositionMs(track.sourceOffsetMs + track.durationMs)
-                        .build()
-                ).build()
-            val editedAudio = EditedMediaItem.Builder(audioItem).build()
-            sequences += EditedMediaItemSequence.withAudioFrom(listOf(editedAudio))
-                .buildUpon().setIsLooping(false).build()
+        val sequences = mutableListOf<EditedMediaItemSequence>()
+        val videoSequenceBuilder = EditedMediaItemSequence.Builder(editedVideos)
+            .experimentalSetForceVideoTrack(true)
+            .experimentalSetForceAudioTrack(profile.includeAudio)
+        sequences += videoSequenceBuilder.build()
+
+        if (profile.includeAudio) {
+            audioTracks.filter { it.durationMs > 0L }.forEach { track ->
+                val audioItem = MediaItem.Builder().setUri(Uri.parse(track.uri))
+                    .setClippingConfiguration(
+                        MediaItem.ClippingConfiguration.Builder()
+                            .setStartPositionMs(track.sourceOffsetMs.coerceAtLeast(0L))
+                            .setEndPositionMs((track.sourceOffsetMs + track.durationMs).coerceAtLeast(track.sourceOffsetMs + 1L))
+                            .build()
+                    ).build()
+                val audioSequenceBuilder = EditedMediaItemSequence.Builder(listOf(EditedMediaItem.Builder(audioItem).build()))
+                    .experimentalSetForceAudioTrack(true)
+                    .experimentalSetForceVideoTrack(false)
+                if (track.startMs > 0L) audioSequenceBuilder.addGap(track.startMs * 1000L)
+                sequences += audioSequenceBuilder.build()
+            }
         }
-        val composition = Composition.Builder(sequences).build()
+
+        val outputPresentation = Presentation.createForWidthAndHeight(
+            profile.width, profile.height, Presentation.LAYOUT_SCALE_TO_FIT
+        )
+        val composition = Composition.Builder(sequences)
+            .setEffects(Effects(emptyList(), listOf(outputPresentation)))
+            .build()
 
         transformer = Transformer.Builder(appContext)
             .addListener(object : Transformer.Listener {
