@@ -81,8 +81,8 @@ private fun MonarchXApp() {
     }
 
     fun saveProject() = store.saveProject(
-        ProjectDocument(clips.toList(), audioTracks.toList(), textOverlays.toList(), clipEffects.toList(),
-            initial.transitions, exportSettings, imageOverlays.toList())
+        ProjectDocument(clips.toList(), audioTracks.toList(), textOverlays.toList(), imageOverlays.toList(),
+            clipEffects.toList(), initial.transitions, exportSettings)
     )
 
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
