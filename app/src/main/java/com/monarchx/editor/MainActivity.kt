@@ -131,7 +131,7 @@ private fun MonarchXApp() {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("MONARCHX", style = MaterialTheme.typography.titleLarge)
-                        Text("Mobile editing studio · 0.2.0", color = Color.LightGray,
+                        Text("Mobile editing studio · 0.3.0", color = Color.LightGray,
                             style = MaterialTheme.typography.labelSmall)
                     }
                     IconButton(onClick = { store.save(clips) }) {
@@ -206,7 +206,7 @@ private fun MonarchXApp() {
                             selected?.let {
                                 exporting = true
                                 exportMessage = "Exporting selected clip…"
-                                exporter.export(it)
+                                exporter.export(clips.toList())
                             }
                         }, enabled = selected != null && !exporting
                     ) {
@@ -254,7 +254,7 @@ private fun MonarchXApp() {
                     Text(exportMessage!!, color = Color(0xFFB9A0FF),
                         style = MaterialTheme.typography.bodySmall)
                 }
-                Text("Projects auto-save locally. Export currently renders the selected clip only.",
+                Text("Projects auto-save locally. Export concatenates clips in timeline order. Advanced overlays and audio mixing are being integrated.",
                     color = Color.Gray, style = MaterialTheme.typography.labelSmall)
             }
         }
