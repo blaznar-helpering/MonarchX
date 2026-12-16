@@ -190,8 +190,8 @@ private fun MonarchXApp() {
                                             if (index >= 0) {
                                                 val current = KeyframeEngine.evaluate(overlay.keyframes, playhead)
                                                 val next = Keyframe(timeMs = playhead,
-                                                    x = (current?.x ?: 0f) + dragAmount.x / (size.width.coerceAtLeast(1) * 1f),
-                                                    y = (current?.y ?: 0f) + dragAmount.y / (size.height.coerceAtLeast(1) * 1f))
+                                                    x = (current?.x ?: 0f) + dragAmount.x / (maxWidth.value * density).coerceAtLeast(1f),
+                                                    y = (current?.y ?: 0f) + dragAmount.y / (maxHeight.value * density).coerceAtLeast(1f))
                                                 val frames = overlay.keyframes.filterNot { it.timeMs == playhead } + next
                                                 textOverlays[index] = overlay.copy(keyframes = frames.sortedBy { it.timeMs })
                                                 selectedOverlayId = overlay.id
