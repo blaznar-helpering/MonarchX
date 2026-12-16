@@ -29,13 +29,14 @@ data class ProjectDocument(
                 put("colorArgb", overlay.colorArgb); put("outlineArgb", overlay.outlineArgb)
                 put("outlineWidth", overlay.outlineWidth); put("shadow", overlay.shadow)
                 put("startMs", overlay.startMs); put("endMs", overlay.endMs)
+                put("fontFamilyName", overlay.fontFamilyName); put("fontSizeSp", overlay.fontSizeSp); put("bold", overlay.bold)
                 put("keyframes", JSONArray().also { k -> overlay.keyframes.forEach { k.put(it.json()) } })
             })
         } })
         put("imageOverlays", JSONArray().also { a -> imageOverlays.forEach { item ->
             a.put(JSONObject().apply {
                 put("id", item.id); put("uri", item.uri); put("name", item.name)
-                put("startMs", item.startMs); put("endMs", item.endMs); put("x", item.x); put("y", item.y)
+                put("startMs", item.startMs); put("endMs", item.endMs); put("x", item.x); put("y", item.y); put("scale", item.scale)
             })
         } })
         put("effects", JSONArray().also { a -> effects.forEach { e ->
@@ -65,12 +66,15 @@ data class ProjectDocument(
                 TextOverlay(a.optString("id"), a.optString("text"), a.optString("fontUri").ifBlank { null },
                     a.optLong("colorArgb", 0xFFFFFFFF), a.optLong("outlineArgb", 0xFF000000),
                     a.optDouble("outlineWidth", 3.0).toFloat(), a.optBoolean("shadow", true),
-                    a.optLong("startMs"), a.optLong("endMs", 3000L), keys)
+                    a.optLong("startMs"), a.optLong("endMs", 3000L), keys,
+                    a.optString("fontFamilyName", "Sans"), a.optDouble("fontSizeSp", 32.0).toFloat(),
+                    a.optBoolean("bold", false))
             }
             val images = o.optJSONArray("imageOverlays").objects().map { a ->
                 ImageOverlay(a.optString("id"), a.optString("uri"), a.optString("name"),
                     a.optLong("startMs"), a.optLong("endMs", 3000L),
-                    a.optDouble("x").toFloat(), a.optDouble("y").toFloat())
+                    a.optDouble("x").toFloat(), a.optDouble("y").toFloat(),
+                    a.optDouble("scale", 0.55).toFloat())
             }
             val effects = o.optJSONArray("effects").objects().map {
                 ClipEffect(it.optString("clipId"), runCatching { VideoEffect.valueOf(it.optString("effect")) }.getOrDefault(VideoEffect.NONE),
