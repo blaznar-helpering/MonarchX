@@ -2,6 +2,9 @@ package com.monarchx.editor
 
 import android.content.Context
 import android.net.Uri
+import android.content.ContentValues
+import android.os.Build
+import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.Effects
@@ -18,7 +21,7 @@ import java.io.File
 @OptIn(UnstableApi::class)
 class VideoExporter(
     context: Context,
-    private val onFinished: (File) -> Unit,
+    private val onFinished: (File, Uri?) -> Unit,
     private val onError: (String) -> Unit
 ) {
     private val appContext = context.applicationContext
@@ -65,10 +68,8 @@ class VideoExporter(
         }
 
         val sequences = mutableListOf<EditedMediaItemSequence>()
-        val videoSequenceBuilder = EditedMediaItemSequence.Builder(editedVideos)
-            .experimentalSetForceVideoTrack(true)
-            .experimentalSetForceAudioTrack(profile.includeAudio)
-        sequences += videoSequenceBuilder.build()
+        // Media3 infers the tracks present in each edited item.
+        sequences += EditedMediaItemSequence.Builder(editedVideos).build()
 
         if (profile.includeAudio) {
             audioTracks.filter { it.durationMs > 0L }.forEach { track ->
@@ -80,8 +81,6 @@ class VideoExporter(
                             .build()
                     ).build()
                 val audioSequenceBuilder = EditedMediaItemSequence.Builder(listOf(EditedMediaItem.Builder(audioItem).build()))
-                    .experimentalSetForceAudioTrack(true)
-                    .experimentalSetForceVideoTrack(false)
                 if (track.startMs > 0L) audioSequenceBuilder.addGap(track.startMs * 1000L)
                 sequences += audioSequenceBuilder.build()
             }
@@ -99,7 +98,7 @@ class VideoExporter(
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
                     transformer = null
                     activeOutput = null
-                    onFinished(output)
+                    onFinished(output, publishToGallery(output))
                 }
 
                 override fun onError(
@@ -121,6 +120,30 @@ class VideoExporter(
                 activeOutput = null
                 onError(it.message ?: "Could not start export")
             }
+    }
+
+
+    private fun publishToGallery(file: File): Uri? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, file.name)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/MonarchX")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+        val resolver = appContext.contentResolver
+        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        return runCatching {
+            resolver.openOutputStream(uri)?.use { destination ->
+                file.inputStream().use { source -> source.copyTo(destination) }
+            } ?: error("Could not open Gallery destination")
+            val ready = ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }
+            resolver.update(uri, ready, null, null)
+            uri
+        }.getOrElse {
+            resolver.delete(uri, null, null)
+            null
+        }
     }
 
     fun cancel() {
