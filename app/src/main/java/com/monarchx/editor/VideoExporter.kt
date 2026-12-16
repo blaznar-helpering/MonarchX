@@ -20,10 +20,10 @@ class VideoExporter(
     private var transformer: Transformer? = null
     private var activeOutput: File? = null
 
-    fun export(clip: EditorClip) = export(listOf(clip))
+    fun export(clip: EditorClip) = export(listOf(clip), emptyList())
 
-    /** Concatenates clips in timeline order into one MP4 sequence. */
-    fun export(clips: List<EditorClip>) {
+    /** Exports the video sequence with any imported audio tracks mixed over it. */
+    fun export(clips: List<EditorClip>, audioTracks: List<AudioTrack> = emptyList()) {
         if (clips.isEmpty()) {
             onError("Add at least one clip before exporting")
             return
@@ -34,19 +34,33 @@ class VideoExporter(
             "MonarchX-${System.currentTimeMillis()}.mp4"
         )
         activeOutput = output
-        val editedItems = clips.map { clip ->
-            val mediaItem = MediaItem.Builder()
-                .setUri(Uri.parse(clip.uri))
+
+        val videoItems = clips.map { clip ->
+            val item = MediaItem.Builder().setUri(Uri.parse(clip.uri))
                 .setClippingConfiguration(
                     MediaItem.ClippingConfiguration.Builder()
                         .setStartPositionMs(clip.startMs)
                         .setEndPositionMs(clip.endMs)
                         .build()
                 ).build()
-            EditedMediaItem.Builder(mediaItem).build()
+            EditedMediaItem.Builder(item).build()
         }
-        val sequence = EditedMediaItemSequence.Builder(editedItems).build()
-        val composition = Composition.Builder(sequence).build()
+        val videoSequence = EditedMediaItemSequence.withAudioAndVideoFrom(videoItems)
+        val sequences = mutableListOf(videoSequence)
+
+        audioTracks.filter { it.durationMs > 0L }.forEach { track ->
+            val audioItem = MediaItem.Builder().setUri(Uri.parse(track.uri))
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder()
+                        .setStartPositionMs(track.sourceOffsetMs)
+                        .setEndPositionMs(track.sourceOffsetMs + track.durationMs)
+                        .build()
+                ).build()
+            val editedAudio = EditedMediaItem.Builder(audioItem).build()
+            sequences += EditedMediaItemSequence.withAudioFrom(listOf(editedAudio))
+                .buildUpon().setIsLooping(false).build()
+        }
+        val composition = Composition.Builder(sequences).build()
 
         transformer = Transformer.Builder(appContext)
             .addListener(object : Transformer.Listener {
@@ -68,14 +82,13 @@ class VideoExporter(
                 }
             }).build()
 
-        runCatching {
-            transformer?.start(composition, output.absolutePath)
-        }.onFailure {
-            transformer = null
-            output.delete()
-            activeOutput = null
-            onError(it.message ?: "Could not start export")
-        }
+        runCatching { transformer?.start(composition, output.absolutePath) }
+            .onFailure {
+                transformer = null
+                output.delete()
+                activeOutput = null
+                onError(it.message ?: "Could not start export")
+            }
     }
 
     fun cancel() {
